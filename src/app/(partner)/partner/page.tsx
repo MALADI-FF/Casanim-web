@@ -30,7 +30,6 @@ export default async function PartnerOverviewPage() {
     (async()=>{if(!pitchIds.length)return 0;const {count,error}=await (supabase as any).from("bookings").select("*",{count:"exact",head:true}).in("pitch_id",pitchIds).eq("status","pending_confirmation");return error?null:count??0;})(),
     memberships.some(m=>m.member_role==="manager") ? (async()=>{const {data,error}=await (supabase as any).from("financial_ledger").select("amount_mad,entry_type").in("partner_account_id",accountIds).limit(200);return error?null:data??[];})() : Promise.resolve(null),
   ]);
-  const revenue = Array.isArray(ledgerRows) ? ledgerRows.reduce((sum:number,row:any)=>sum + Number(row.amount_mad ?? 0),0) : null;
   const cards = [
     {label:"Facilities",value:facilities?.length ?? 0,foot:"Facilities in your account",icon:Building2},
     {label:"Published pitches",value:activePitchCount,foot:"Currently listed for customers",icon:ClipboardCheck},

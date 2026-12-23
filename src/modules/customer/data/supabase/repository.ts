@@ -489,7 +489,7 @@ export function createSupabaseRepository(): CasanimRepository {
       // Only query the pitches that survived the catalogue filters, then paginate below.
       items = await Promise.all(items.map(async (item) => {
         const availability = await implemented.getAvailability!(item.pitch.id, date, 1);
-        if (!availability.ok) throw new Error(availability.error.message);
+        if (!availability.ok) throw new Error(availability.error.detail ?? availability.error.code);
         const day = availability.data[0];
         const free = day?.slots.filter((slot) => slot.status === "available") ?? [];
         return {

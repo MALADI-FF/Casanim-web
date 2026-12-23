@@ -132,6 +132,66 @@ function mapPitch(row: DbRow): Pitch {
   };
 }
 
+function mapBooking(row: DbRow) {
+  const pitch = row.pitches ?? {};
+  const facility = pitch.facilities ?? {};
+  const startsAt = String(row.starts_at);
+  const endsAt = String(row.ends_at);
+  const paymentStatus =
+    row.payment_status === "paid" ? "paid" :
+    row.payment_status === "failed" ? "failed" :
+    row.payment_status === "refunded" ? "refunded" :
+    row.payment_method === "pay_at_facility" ? "due_at_facility" : "processing";
+
+  return {
+    id: String(row.id),
+    reference: String(row.booking_code),
+    code: String(row.booking_code),
+    pitchId: String(row.pitch_id),
+    pitchSlug: String(pitch.slug ?? ""),
+    pitchName: String(pitch.name ?? ""),
+    facilityName: String(facility.name ?? ""),
+    cityId: String(facility.city ?? "Casablanca").toLowerCase(),
+    neighbourhoodId: String(facility.neighborhood ?? "").toLowerCase().replace(/\\s+/g, "-"),
+    address: String(facility.address ?? ""),
+    latitude: numberOrNull(facility.latitude) ?? 0,
+    longitude: numberOrNull(facility.longitude) ?? 0,
+    date: localDate(startsAt),
+    start: localTime(startsAt),
+    end: localTime(endsAt),
+    status: String(row.status),
+    paymentMethod: String(row.payment_method),
+    paymentStatus,
+    price: {
+      pitchPrice: Number(row.pitch_price_mad ?? 0),
+      casanimFee: Number(row.platform_fee_mad ?? 0),
+      total: Number(row.total_customer_mad ?? 0),
+      currency: "MAD",
+    },
+    createdAt: String(row.created_at),
+    confirmBy: row.confirmation_deadline ? String(row.confirmation_deadline) : null,
+    checkedInAt: row.checked_in_at ? String(row.checked_in_at) : null,
+    cancelledAt: row.cancelled_at ? String(row.cancelled_at) : null,
+    cancelledBy: null,
+    refundAmount: null,
+    modification: null,
+    appeal: null,
+    reviewId: null,
+    publicNote: null,
+  };
+}
+
+function casablancaLocalToIso(date: string, time: string) {
+  const guess = new Date(`${date}T${time}:00Z`);
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Africa/Casablanca",
+    timeZoneName: "longOffset",
+    hour: "2-digit",
+  }).formatToParts(guess);
+  const offset = parts.find((part) => part.type === "timeZoneName")?.value.replace("GMT", "") || "+00:00";
+  return new Date(`${date}T${time}:00${offset}`).toISOString();
+}
+
 function mapReview(row: DbRow): Review {
   const pitch = row.pitches ?? row.pitch ?? {};
   const facility = pitch.facilities ?? pitch.facility ?? {};
@@ -229,6 +289,61 @@ function toSummary(
 
 export function createSupabaseRepository(): CasanimRepository {
   const implemented: Partial<CasanimRepository> = {
+    async listBookings() {
+      const supabase = await createClient();
+      const { data, error } = await supabase
+        .from("bookings")
+        .select("id,booking_code,pitch_id,starts_at,ends_at,status,payment_method,payment_status,pitch_price_mad,platform_fee_mad,total_customer_mad,created_at,confirmation_deadline,checked_in_at,cancelled_at,pitches!inner(name,slug,facilities!inner(name,address,neighborhood,city,latitude,longitude))")
+        .order("starts_at", { ascending: false });
+      if (error) return err("UNKNOWN", error.message);
+      return ok(((data ?? []) as DbRow[]).map(mapBooking));
+    },
+
+    async getBooking(_userId, reference) {
+      const supabase = await createClient();
+      const { data, error } = await supabase
+        .from("bookings")
+        .select("id,booking_code,pitch_id,starts_at,ends_at,status,payment_method,payment_status,pitch_price_mad,platform_fee_mad,total_customer_mad,created_at,confirmation_deadline,checked_in_at,cancelled_at,pitches!inner(name,slug,facilities!inner(name,address,neighborhood,city,latitude,longitude))")
+        .eq("booking_code", reference)
+        .maybeSingle();
+      if (error) return err("UNKNOWN", error.message);
+      return ok(data ? mapBooking(data as DbRow) : null);
+    },
+
+    async createBooking(_userId, input) {
+      if (!input.acceptedCancellationTerms) return err("TERMS_NOT_ACCEPTED");
+      if (input.paymentMethod === "online_card") {
+        return err("NOT_CONNECTED", "Online card payments are not available until a payment provider is connected.");
+      }
+      const supabase = await createClient();
+      const { data: bookingId, error } = await supabase.rpc("request_booking", {
+        p_pitch_id: input.pitchId,
+        p_starts_at: casablancaLocalToIso(input.date, input.start),
+        p_duration_minutes: 60,
+        p_payment_method: input.paymentMethod,
+        p_policy_version: "casanim-policy-v1",
+      });
+      if (error) {
+        const message = error.message.toLowerCase();
+        if (message.includes("slot") || message.includes("available") || message.includes("blocked")) {
+          return err("SLOT_UNAVAILABLE", error.message);
+        }
+        if (message.includes("verified phone")) return err("PHONE_NOT_VERIFIED", error.message);
+        if (message.includes("one booking per customer")) return err("CONFLICT", error.message);
+        return err("UNKNOWN", error.message);
+      }
+      const { data: booking, error: readError } = await supabase
+        .from("bookings")
+        .select("id,booking_code,pitch_id,starts_at,ends_at,status,payment_method,payment_status,pitch_price_mad,platform_fee_mad,total_customer_mad,created_at,confirmation_deadline,checked_in_at,cancelled_at,pitches!inner(name,slug,facilities!inner(name,address,neighborhood,city,latitude,longitude))")
+        .eq("id", bookingId)
+        .single();
+      if (readError || !booking) return err("UNKNOWN", readError?.message ?? "Booking could not be loaded after creation.");
+      return ok({
+        booking: mapBooking(booking as DbRow),
+        next: { type: "none" },
+        simulated: false,
+      });
+    },
     async searchPitches(params) {
       const { rows, error } = await loadCatalogRows();
       if (error) return err("UNKNOWN", error.message);

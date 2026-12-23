@@ -1,7 +1,6 @@
 import "server-only";
 
 import { createClient } from "@/lib/supabase/server";
-import type { Locale } from "@/lib/i18n/config";
 import type {
   DayAvailability,
   FeeConfig,
@@ -30,14 +29,6 @@ const numberOrNull = (value: unknown): number | null => {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : null;
 };
-
-const localDate = (value: string) =>
-  new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Africa/Casablanca",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date(value));
 
 const localTime = (value: string) =>
   new Intl.DateTimeFormat("en-GB", {
@@ -168,7 +159,7 @@ async function loadCatalogRows() {
   const { data, error } = await supabase
     .from("pitches")
     .select(
-      "id,name,slug,description,category,surface_type,length_m,width_m,base_price_mad,status,facilities!inner(id,name,slug,description,address,neighborhood,city,latitude,longitude,amenities,status,verified_at),pitch_photos(id,storage_path,public_url,alt_text,sort_order,is_demo,approval_status),pitch_availability_rules(id,weekday,opens_at,closes_at,is_active),pitch_pricing(id,duration_minutes,price_mad,valid_from,valid_until)",
+      "id,name,slug,description,category,surface_type,length_m,width_m,base_price_mad,status,facilities!inner(id,name,slug,description,address,neighborhood,city,latitude,longitude,amenities,status,verified_at),pitch_photos(id,storage_path,alt_text,sort_order,is_demo,approval_status),pitch_availability_rules(id,weekday,opens_at,closes_at,is_active),pitch_pricing(id,duration_minutes,price_mad,valid_from,valid_until)",
     )
     .eq("status", "published")
     .eq("facilities.status", "approved")

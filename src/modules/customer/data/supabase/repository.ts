@@ -1,26 +1,422 @@
-import type { CasanimRepository } from "../repository";
-import { err } from "../result";
+import "server-only";
 
-/**
- * Production repository — AWAITING THE APPROVED DATABASE SCHEMA.
- *
- * Every method currently resolves to `NOT_CONNECTED` so the UI shows an honest
- * "not connected" state instead of fake data or a fake success. When the schema is
- * approved, implement the methods one by one (see docs/BACKEND_INTERFACES.md for the
- * expected behaviour of each) using the shared server client from
- * `@/lib/supabase/server` and let Supabase RLS enforce ownership.
- *
- * Payments, booking confirmation, notifications and the AI assistant are server-side
- * responsibilities (payment provider webhooks, Edge Functions...) and are never faked here.
- */
+import { createClient } from "@/lib/supabase/server";
+import type { Locale } from "@/lib/i18n/config";
+import type {
+  DayAvailability,
+  FeeConfig,
+  Pitch,
+  PitchSummary,
+  PublicStats,
+  Review,
+} from "../domain/types";
+import type { CasanimRepository, PitchSearchParams } from "../repository";
+import { err, ok } from "../result";
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+type DbRow = Record<string, any>;
+
+const notConnected = async (method: string) =>
+  err("NOT_CONNECTED", `${method} is not connected to a supported CASANIM workflow yet`);
+
+const localeText = (value: unknown) => {
+  const text = typeof value === "string" ? value : "";
+  return { en: text, fr: text, ar: text };
+};
+
+const numberOrNull = (value: unknown): number | null => {
+  if (value === null || value === undefined || value === "") return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+};
+
+const localDate = (value: string) =>
+  new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Casablanca",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(value));
+
+const localTime = (value: string) =>
+  new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Africa/Casablanca",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(new Date(value));
+
+function distanceKm(
+  origin: { latitude: number; longitude: number } | undefined,
+  latitude: number | null,
+  longitude: number | null,
+): number | null {
+  if (!origin || latitude === null || longitude === null) return null;
+  const radians = (degrees: number) => (degrees * Math.PI) / 180;
+  const dLat = radians(latitude - origin.latitude);
+  const dLon = radians(longitude - origin.longitude);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(radians(origin.latitude)) *
+      Math.cos(radians(latitude)) *
+      Math.sin(dLon / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function mapPitch(row: DbRow): Pitch {
+  const facility = row.facilities ?? row.facility ?? {};
+  const rules = (row.pitch_availability_rules ?? [])
+    .filter((rule: DbRow) => rule.is_active)
+    .sort((a: DbRow, b: DbRow) => Number(a.weekday) - Number(b.weekday));
+  const prices = (row.pitch_pricing ?? [])
+    .filter((price: DbRow) => {
+      const now = Date.now();
+      return (
+        Number(price.duration_minutes) === 60 &&
+        (!price.valid_from || new Date(price.valid_from).getTime() <= now) &&
+        (!price.valid_until || new Date(price.valid_until).getTime() > now)
+      );
+    })
+    .sort((a: DbRow, b: DbRow) =>
+      String(b.valid_from ?? "").localeCompare(String(a.valid_from ?? "")),
+    );
+  const photos = (row.pitch_photos ?? [])
+    .filter((photo: DbRow) => photo.approval_status === "approved" && !photo.is_demo)
+    .sort((a: DbRow, b: DbRow) => Number(a.sort_order) - Number(b.sort_order))
+    .map((photo: DbRow) => ({
+      url: photo.public_url ?? photo.url ?? "",
+      alt: photo.alt_text || row.name || "CASANIM football pitch",
+    }))
+    .filter((photo: { url: string }) => Boolean(photo.url));
+
+  const latitude = numberOrNull(facility.latitude);
+  const longitude = numberOrNull(facility.longitude);
+  const amenities = Array.isArray(facility.amenities) ? facility.amenities : [];
+  const ratingAverage = numberOrNull(row.rating_average);
+  const ratingCount = Number(row.rating_count ?? 0);
+
+  return {
+    id: String(row.id),
+    slug: String(row.slug),
+    name: String(row.name),
+    facility: {
+      id: String(facility.id ?? ""),
+      slug: String(facility.slug ?? row.slug),
+      name: String(facility.name ?? ""),
+      approvalStatus: facility.status === "approved" ? "approved" : "pending",
+      cityId: String(facility.city ?? "Casablanca").toLowerCase().replace(/\\s+/g, "-"),
+      neighbourhoodId: String(facility.neighborhood ?? "").toLowerCase().replace(/\\s+/g, "-"),
+      address: String(facility.address ?? ""),
+      latitude: latitude ?? 0,
+      longitude: longitude ?? 0,
+      ratingAverage,
+      ratingCount,
+      badges: facility.verified_at ? ["verified_facility"] : [],
+      publicPhone: null,
+      description: localeText(facility.description),
+    },
+    images: photos,
+    amenities,
+    dimensions: {
+      lengthM: numberOrNull(row.length_m) ?? 0,
+      widthM: numberOrNull(row.width_m) ?? 0,
+    },
+    surface: localeText(row.surface_type),
+    openingHours: rules.map((rule: DbRow) => ({
+      day: Number(rule.weekday),
+      closed: false,
+      open: String(rule.opens_at).slice(0, 5),
+      close: String(rule.closes_at).slice(0, 5),
+    })),
+    pricePerHour: numberOrNull(prices[0]?.price_mad) ?? Number(row.base_price_mad ?? 0),
+    ratingAverage,
+    ratingCount,
+    description: localeText(row.description),
+    bookingRules: {
+      minNoticeMinutes: 60,
+      maxAdvanceDays: 14,
+      notes: [],
+    },
+  };
+}
+
+function mapReview(row: DbRow): Review {
+  const pitch = row.pitches ?? row.pitch ?? {};
+  const facility = pitch.facilities ?? pitch.facility ?? {};
+  return {
+    id: String(row.id),
+    authorName: "CASANIM player",
+    pitchId: String(row.pitch_id),
+    pitchSlug: String(pitch.slug ?? ""),
+    pitchName: String(pitch.name ?? ""),
+    facilityName: String(facility.name ?? ""),
+    pitchRating: Number(row.pitch_rating ?? 0),
+    facilityRating: Number(row.facility_rating ?? 0),
+    comment: String(row.comment ?? ""),
+    photos: Array.isArray(row.photo_paths) ? row.photo_paths : [],
+    createdAt: String(row.created_at),
+    updatedAt: String(row.created_at),
+    neighbourhoodId: facility.neighborhood
+      ? String(facility.neighborhood).toLowerCase().replace(/\\s+/g, "-")
+      : undefined,
+  };
+}
+
+async function loadCatalogRows() {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("pitches")
+    .select(
+      "id,name,slug,description,category,surface_type,length_m,width_m,base_price_mad,status,facilities!inner(id,name,slug,description,address,neighborhood,city,latitude,longitude,amenities,status,verified_at),pitch_photos(id,storage_path,public_url,alt_text,sort_order,is_demo,approval_status),pitch_availability_rules(id,weekday,opens_at,closes_at,is_active),pitch_pricing(id,duration_minutes,price_mad,valid_from,valid_until)",
+    )
+    .eq("status", "published")
+    .eq("facilities.status", "approved")
+    .eq("category", "5v5")
+    .limit(500);
+
+  if (error) return { error, rows: [] as DbRow[] };
+  return { error: null, rows: (data ?? []) as DbRow[] };
+}
+
+async function getPitchRatingMap(rows: DbRow[]) {
+  const ids = rows.map((row) => String(row.id));
+  const ratings = new Map<string, { pitch: number[]; facility: number[] }>();
+  if (ids.length === 0) return ratings;
+
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("reviews")
+    .select("pitch_id,pitch_rating,facility_rating")
+    .eq("status", "published")
+    .in("pitch_id", ids);
+
+  for (const review of (data ?? []) as DbRow[]) {
+    const current = ratings.get(String(review.pitch_id)) ?? { pitch: [], facility: [] };
+    current.pitch.push(Number(review.pitch_rating));
+    current.facility.push(Number(review.facility_rating));
+    ratings.set(String(review.pitch_id), current);
+  }
+  return ratings;
+}
+
+function average(values: number[]) {
+  return values.length
+    ? Math.round((values.reduce((sum, value) => sum + value, 0) / values.length) * 10) / 10
+    : null;
+}
+
+function withRatings(row: DbRow, ratings: Map<string, { pitch: number[]; facility: number[] }>) {
+  const current = ratings.get(String(row.id));
+  const facility = row.facilities ?? {};
+  return {
+    ...row,
+    rating_average: average(current?.pitch ?? []),
+    rating_count: current?.pitch.length ?? 0,
+    facilities: {
+      ...facility,
+      rating_average: average(current?.facility ?? []),
+      rating_count: current?.facility.length ?? 0,
+    },
+  };
+}
+
+function toSummary(
+  pitch: Pitch,
+  params: PitchSearchParams,
+  date: string,
+): PitchSummary {
+  return {
+    pitch,
+    distanceKm: distanceKm(params.origin, pitch.facility.latitude, pitch.facility.longitude),
+    availableSlotCount: null,
+    nextSlots: [],
+    matchesRequestedTime: null,
+    searchedDate: date,
+  };
+}
+
 export function createSupabaseRepository(): CasanimRepository {
-  const notConnected = async (method: string) =>
-    err("NOT_CONNECTED", `${method} is awaiting the approved database schema`);
+  const implemented: Partial<CasanimRepository> = {
+    async searchPitches(params) {
+      const { rows, error } = await loadCatalogRows();
+      if (error) return err("UNKNOWN", error.message);
+      const ratings = await getPitchRatingMap(rows);
+      const date = params.date ?? new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Casablanca" });
 
-  return new Proxy({} as CasanimRepository, {
-    get(_target, prop) {
-      if (typeof prop !== "string" || prop === "then") return undefined;
-      return () => notConnected(prop);
+      let items = rows.map((row) => {
+        const pitch = mapPitch(withRatings(row, ratings));
+        return toSummary(pitch, params, date);
+      });
+
+      const query = params.q?.trim().toLocaleLowerCase();
+      if (query) {
+        items = items.filter(({ pitch }) =>
+          [pitch.name, pitch.facility.name, pitch.facility.address, pitch.facility.neighbourhoodId]
+            .some((value) => value.toLocaleLowerCase().includes(query)),
+        );
+      }
+      if (params.cityId) {
+        const city = params.cityId.toLocaleLowerCase();
+        items = items.filter(({ pitch }) =>
+          pitch.facility.cityId === city ||
+          (city === "casablanca" && pitch.facility.cityId === "casablanca"),
+        );
+      }
+      if (params.neighbourhoodId) {
+        items = items.filter(({ pitch }) => pitch.facility.neighbourhoodId === params.neighbourhoodId);
+      }
+      if (params.priceMin !== undefined) {
+        items = items.filter(({ pitch }) => pitch.pricePerHour >= params.priceMin!);
+      }
+      if (params.priceMax !== undefined) {
+        items = items.filter(({ pitch }) => pitch.pricePerHour <= params.priceMax!);
+      }
+      if (params.ratingMin !== undefined) {
+        items = items.filter(({ pitch }) => (pitch.ratingAverage ?? 0) >= params.ratingMin!);
+      }
+      if (params.amenities?.length) {
+        items = items.filter(({ pitch }) =>
+          params.amenities!.every((amenity) => pitch.amenities.includes(amenity)),
+        );
+      }
+
+      if (params.sort === "price") {
+        items.sort((a, b) => a.pitch.pricePerHour - b.pitch.pricePerHour);
+      } else if (params.sort === "rating") {
+        items.sort((a, b) => (b.pitch.ratingAverage ?? 0) - (a.pitch.ratingAverage ?? 0));
+      } else if (params.origin) {
+        items.sort((a, b) => (a.distanceKm ?? Number.POSITIVE_INFINITY) - (b.distanceKm ?? Number.POSITIVE_INFINITY));
+      }
+
+      const total = items.length;
+      const start = (params.page - 1) * params.pageSize;
+      return ok({
+        items: items.slice(start, start + params.pageSize),
+        total,
+        page: params.page,
+        pageSize: params.pageSize,
+      });
+    },
+
+    async getFeaturedPitches(limit, date) {
+      const result = await this.searchPitches({
+        cityId: "casablanca",
+        date,
+        sort: "rating",
+        page: 1,
+        pageSize: Math.max(1, Math.min(limit, 24)),
+      });
+      return result.ok ? ok(result.data.items.map((item) => item.pitch)) : result;
+    },
+
+    async getPitchBySlug(slug) {
+      const { rows, error } = await loadCatalogRows();
+      if (error) return err("UNKNOWN", error.message);
+      const row = rows.find((item) => item.slug === slug);
+      if (!row) return ok(null);
+      const ratings = await getPitchRatingMap([row]);
+      return ok(mapPitch(withRatings(row, ratings)));
+    },
+
+    async getAvailability(pitchId, fromDate, days) {
+      const supabase = await createClient();
+      const { data, error } = await supabase.rpc("get_pitch_availability", {
+        p_pitch_id: pitchId,
+        p_from_date: fromDate,
+        p_days: Math.max(1, Math.min(days, 14)),
+      });
+      if (error) return err("UNKNOWN", error.message);
+
+      const grouped = new Map<string, DayAvailability>();
+      for (const row of (data ?? []) as DbRow[]) {
+        const date = String(row.day);
+        const current = grouped.get(date) ?? { date, closed: false, slots: [] };
+        current.slots.push({
+          date,
+          start: localTime(String(row.starts_at)),
+          end: localTime(String(row.ends_at)),
+          status: row.status === "available" ? "available" : row.status === "past" ? "past" : "unavailable",
+          price: Number(row.price_mad ?? 0),
+        });
+        grouped.set(date, current);
+      }
+
+      const output: DayAvailability[] = [];
+      for (let index = 0; index < Math.max(1, Math.min(days, 14)); index += 1) {
+        const date = new Date(`${fromDate}T12:00:00Z`);
+        date.setUTCDate(date.getUTCDate() + index);
+        const key = date.toISOString().slice(0, 10);
+        output.push(grouped.get(key) ?? { date: key, closed: true, slots: [] });
+      }
+      return ok(output);
+    },
+
+    async getPitchReviews(pitchId, limit) {
+      const supabase = await createClient();
+      const { data, error } = await supabase
+        .from("reviews")
+        .select("id,pitch_id,pitch_rating,facility_rating,comment,photo_paths,created_at,pitches!inner(id,slug,name,facilities!inner(name,neighborhood))")
+        .eq("pitch_id", pitchId)
+        .eq("status", "published")
+        .order("created_at", { ascending: false })
+        .limit(Math.max(1, Math.min(limit, 50)));
+      if (error) return err("UNKNOWN", error.message);
+      return ok(((data ?? []) as DbRow[]).map(mapReview));
+    },
+
+    async getRecentReviews(limit) {
+      const supabase = await createClient();
+      const { data, error } = await supabase
+        .from("reviews")
+        .select("id,pitch_id,pitch_rating,facility_rating,comment,photo_paths,created_at,pitches!inner(id,slug,name,facilities!inner(name,neighborhood))")
+        .eq("status", "published")
+        .order("created_at", { ascending: false })
+        .limit(Math.max(1, Math.min(limit, 50)));
+      if (error) return err("UNKNOWN", error.message);
+      return ok(((data ?? []) as DbRow[]).map(mapReview));
+    },
+
+    async getPublicStats() {
+      const supabase = await createClient();
+      const [facilities, pitches] = await Promise.all([
+        supabase.from("facilities").select("id", { count: "exact", head: true }).eq("status", "approved"),
+        supabase.from("pitches").select("id", { count: "exact", head: true }).eq("status", "published").eq("category", "5v5"),
+      ]);
+      if (facilities.error || pitches.error) {
+        return err("UNKNOWN", facilities.error?.message ?? pitches.error?.message);
+      }
+      return ok({
+        facilities: facilities.count ?? 0,
+        pitches: pitches.count ?? 0,
+        completedBookings: 0,
+      } satisfies PublicStats);
+    },
+
+    async getFeeConfig() {
+      const supabase = await createClient();
+      const { data, error } = await supabase
+        .from("platform_settings")
+        .select("key,value")
+        .in("key", ["monetization_model", "commission_percent", "maintenance_fee_mad"]);
+      if (error) return err("UNKNOWN", error.message);
+      const settings = new Map(((data ?? []) as DbRow[]).map((row) => [row.key, row.value]));
+      const model = String(settings.get("monetization_model") ?? "undecided");
+      const config: FeeConfig =
+        model === "commission"
+          ? { mode: "percentage", value: Number(settings.get("commission_percent") ?? 5), appliesTo: [] }
+          : model === "maintenance_fee"
+            ? { mode: "fixed", value: Number(settings.get("maintenance_fee_mad") ?? 5), appliesTo: [] }
+            : { mode: "none", value: 0, appliesTo: [] };
+      return ok(config);
+    },
+  };
+
+  return new Proxy(implemented as CasanimRepository, {
+    get(target, property, receiver) {
+      if (typeof property !== "string" || property === "then") return undefined;
+      if (property in target) return Reflect.get(target, property, receiver);
+      return () => notConnected(property);
     },
   });
 }

@@ -4,7 +4,7 @@ import { Activity, Banknote, Building2, CalendarDays, ClipboardCheck, Headset, L
 import type { PartnerMembership } from "@/modules/partner/data/context";
 
 export function PartnerShell({ children, userName, memberships }: { children: ReactNode; userName: string; memberships: PartnerMembership[] }) {
-  const canFinance = memberships.some(m => m.member_role === "manager" || m.permissions?.view_finance === true);
+  const canFinance = memberships.some(m => m.member_role === "manager");
   const links = [
     { label: "Overview", href: "/partner", icon: LayoutDashboard },
     { label: "Bookings", href: "/partner/bookings", icon: CalendarDays },

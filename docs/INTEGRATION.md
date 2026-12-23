@@ -1,33 +1,59 @@
-# Integrating the customer module into the shared app
+# CASANIM shared application architecture
 
-## What this module owns
+The customer website, Super Admin dashboard and Partner dashboard are modules of one Next.js application. They share the same Supabase project, Auth sessions, PostgreSQL database, environment and deployment.
+
+## Route groups
 
 ```
-src/app/(customer)/**            customer routes (route group, owns <html> via its own layout)
-src/app/auth/callback/route.ts   Supabase auth code exchange (shared, see below)
-src/middleware.ts                session refresh + route guards (shared, see below)
-src/modules/customer/**          components, actions, data layer, i18n, styles, tests
-src/lib/**                       shared infrastructure: supabase clients, auth/session, i18n core, data-mode config
-public/demo/**, public/favicon.svg
+src/app/(customer)/**       Public discovery, booking and customer account
+src/app/(admin)/admin/**    Super Admin dashboard
+src/app/(partner)/partner/** Partner operations dashboard
+src/app/auth/callback/**    Shared Supabase Auth callback
+src/middleware.ts           Shared session refresh and role route guards
+src/lib/**                  Shared Supabase clients, role resolution and session
+src/modules/customer/**     Customer components, actions, data, i18n and styles
+src/modules/admin/**        Admin components, actions and styles
+src/modules/partner/**      Partner components, actions, context and styles
 ```
 
-It does not touch `/admin` or `/partner`. Admin and partner code should live under their own route groups and modules, for example `src/app/(admin)/admin/**` and `src/app/(partner)/partner/**`.
+There is no top-level `src/app/layout.tsx`. Each route group owns a root layout. This is supported by the Next.js App Router and allows customer/admin/partner shells to remain visually isolated.
 
-## Shared files to merge by hand
+## Authentication and roles
 
-1. **Root layout.** This module has no top-level `app/layout.tsx`. `(customer)/layout.tsx` owns `<html>`. The other modules must also use route groups with their own root layouts (multiple root layouts). If the team prefers one shared root layout, move the `<html>` shell from `(customer)/layout.tsx` into it and keep the customer chrome in the group layout.
-2. **`src/middleware.ts`.** One file per app. It refreshes the Supabase session and enforces `/admin` (admin only), `/partner` (partner or admin) and `/account` (customer only). Merge any extra rules the other modules need into `guard()`. Keep the 403 rewrite to `/forbidden` for customers.
-3. **`src/lib/supabase/{server,client,middleware}.ts`.** The only Supabase clients. Admin and partner modules should reuse them. No other client or login system is needed. `/login` is shared: after sign-in, `homeForRole()` sends partners to `/partner` and admins to `/admin`.
-4. **`package.json`.** Dependencies added by this module: `@supabase/ssr`, `@supabase/supabase-js`, `lucide-react`, `qrcode`, `server-only`, `@fontsource-variable/bricolage-grotesque`, `@fontsource-variable/hanken-grotesk`, `@fontsource/ibm-plex-sans-arabic`. Dev: `vitest`, `eslint`, `eslint-config-next`. Next is pinned to 15.5.x because middleware is used. The `postcss` override fixes an audit finding.
-5. **Environment.** `.env.example` lists every variable. Add the Supabase redirect URL `<SITE_URL>/auth/callback`.
+The source of truth is `public.profiles.role`, not user-editable metadata:
 
-## Conventions the other modules can follow
+- `customer` → `/account`
+- `partner_manager` → `/partner`
+- `partner_staff` → `/partner`
+- `super_admin` → `/admin`
 
-- Customer styles are namespaced `cz-*` and imported only by the `(customer)` layout, so they do not leak.
-- Server actions return `ActionState` via `fromResult()`. They never claim success when the repository returned an error.
-- Authorisation is server-side everywhere. RLS is expected to be the final guard.
-- `Result<T>` and `ErrorCode` in `data/result.ts` can be reused for admin and partner data layers.
+`getSessionUser()` verifies the Supabase user, then loads the active profile role. Middleware refreshes the session and reads the profile role for the first route guard. Pages and server actions repeat the server-side role check. Supabase RLS is the final data-access authority.
 
-## Verification performed
+Only customer registration is public. Partner memberships and facility access are provisioned by CASANIM; users cannot assign themselves partner access or elevate their role.
 
-`npm run lint` (0 warnings), `npm run typecheck`, `npm test` (21 tests), `npm run build`. Route, role-guard, RTL, responsive (390 / 820 / 1280 / 1440 px) and booking-flow checks were run against a demo-mode dev server and a production start. In production mode with no schema the data screens show the "not connected" state, and demo mode is refused.
+## Shared Supabase infrastructure
+
+- Reuse `src/lib/supabase/{server,client,middleware}.ts`. Do not create a second Auth client or separate project.
+- Use only the publishable/anon key in the app. Never expose a service-role key in browser code or `NEXT_PUBLIC_*` variables.
+- Partner queries must remain scoped through the logged-in user's partner memberships and facility access. RLS must enforce the same scope.
+- Sensitive partner actions (booking confirmation and check-in) call existing permission-checked database RPCs.
+- Admin actions require `super_admin` and rely on the database admin RLS policies.
+
+## Module conventions
+
+- Customer styles use `cz-*` and are imported only by the customer root layout.
+- Admin styles use `ca-*`; partner styles use `cp-*`. Keep the module shells isolated.
+- Reuse the shared server Supabase client; do not add duplicate clients.
+- Do not show simulated data or success messages in production.
+- Any new write operation must have a matching server-side role check and database RLS/RPC enforcement.
+
+## Verification and outstanding work
+
+GitHub Actions runs lint, TypeScript, Vitest and the production build. Run `npm run check` locally before merging.
+
+The first admin/partner dashboard pass is in place, but the following are not yet complete:
+- Customer Supabase repository methods are still a `NOT_CONNECTED` stub and must be mapped to the live schema.
+- Partner staff invitation and permission editing, facility/pitch editing, and availability management need secure workflows.
+- Partner application approval still needs a complete account-provisioning and invitation flow.
+- Payment provider/webhook, refund/payout automation, scheduled booking lifecycle, notification jobs, SMS OTP and AI support are not connected.
+- The live Supabase schema has no tracked migrations yet; create a reproducible migration baseline before production.

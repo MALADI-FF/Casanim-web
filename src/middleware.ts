@@ -47,7 +47,7 @@ export async function middleware(request: NextRequest) {
   }
   if (isUnder("/partner")) {
     if (!identity) return loginWithNext();
-    if (!["partner_manager", "partner_staff", "super_admin"].includes(identity.role)) return forbidden();
+    if (identity.role !== "partner_manager" && identity.role !== "partner_staff" && identity.role !== "super_admin") return forbidden();
     return response;
   }
   if (isUnder("/account")) {

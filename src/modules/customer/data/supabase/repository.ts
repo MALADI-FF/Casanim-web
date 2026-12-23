@@ -2,6 +2,7 @@ import "server-only";
 
 import { createClient } from "@/lib/supabase/server";
 import type {
+  AppNotification,
   Booking,
   DayAvailability,
   FeeConfig,
@@ -215,6 +216,54 @@ function casablancaLocalToIso(date: string, time: string) {
   return new Date(`${date}T${time}:00${offset}`).toISOString();
 }
 
+const NOTIFICATION_TYPES = new Set([
+  "booking_update",
+  "payment_update",
+  "refund_update",
+  "modification_request",
+  "reminder_24h",
+  "reminder_1h",
+  "review_invitation",
+  "appeal_update",
+  "availability_alert",
+  "waitlist_open",
+  "reliability_warning",
+  "announcement",
+]);
+
+function mapNotification(row: DbRow): AppNotification {
+  const rawPayload = row.payload && typeof row.payload === "object" && !Array.isArray(row.payload)
+    ? row.payload as DbRow
+    : {};
+  const type = NOTIFICATION_TYPES.has(String(row.notification_type))
+    ? String(row.notification_type) as AppNotification["type"]
+    : "announcement";
+  const params = Object.fromEntries(
+    Object.entries(rawPayload).filter(([, value]) =>
+      typeof value === "string" || typeof value === "number",
+    ),
+  ) as Record<string, string | number>;
+  const rawHref = typeof rawPayload.href === "string" ? rawPayload.href : null;
+  const href = rawHref?.startsWith("/") && !rawHref.startsWith("//") ? rawHref : null;
+
+  return {
+    id: String(row.id),
+    type,
+    params,
+    ...(type === "announcement"
+      ? {
+          message: {
+            title: localeText(String(row.title ?? "")),
+            body: localeText(String(row.body ?? "")),
+          },
+        }
+      : {}),
+    createdAt: String(row.created_at),
+    readAt: row.read_at ? String(row.read_at) : null,
+    href,
+  };
+}
+
 function mapReview(row: DbRow): Review {
   const pitch = row.pitches ?? row.pitch ?? {};
   const facility = pitch.facilities ?? pitch.facility ?? {};
@@ -310,6 +359,34 @@ function toSummary(
 
 export function createSupabaseRepository(): CasanimRepository {
   const implemented: Partial<CasanimRepository> = {
+    async listNotifications(userId, limit) {
+      const supabase = await createClient();
+      const { data, error } = await supabase
+        .from("notifications")
+        .select("id,user_id,notification_type,title,body,payload,read_at,created_at")
+        .eq("user_id", userId)
+        .order("created_at", { ascending: false })
+        .limit(Math.max(1, Math.min(limit ?? 50, 100)));
+      if (error) return err("UNKNOWN", error.message);
+      return ok(((data ?? []) as DbRow[]).map(mapNotification));
+    },
+
+    async markNotificationsRead(userId, ids) {
+      const supabase = await createClient();
+      let query = supabase
+        .from("notifications")
+        .update({ read_at: new Date().toISOString() })
+        .eq("user_id", userId)
+        .is("read_at", null);
+      if (ids !== "all") {
+        if (ids.length === 0) return ok(true as const);
+        query = query.in("id", ids);
+      }
+      const { error } = await query;
+      if (error) return err("UNKNOWN", error.message);
+      return ok(true as const);
+    },
+
     async listBookings() {
       const supabase = await createClient();
       const { data, error } = await supabase
@@ -406,6 +483,27 @@ export function createSupabaseRepository(): CasanimRepository {
         items = items.filter(({ pitch }) =>
           params.amenities!.every((amenity) => pitch.amenities.includes(amenity)),
         );
+      }
+
+      // Availability is a live database result, not a guessed empty state.
+      // Only query the pitches that survived the catalogue filters, then paginate below.
+      items = await Promise.all(items.map(async (item) => {
+        const availability = await implemented.getAvailability!(item.pitch.id, date, 1);
+        if (!availability.ok) throw new Error(availability.error.message);
+        const day = availability.data[0];
+        const free = day?.slots.filter((slot) => slot.status === "available") ?? [];
+        return {
+          ...item,
+          availableSlotCount: free.length,
+          nextSlots: free.slice(0, 3).map((slot) => slot.start),
+          matchesRequestedTime: params.time
+            ? free.some((slot) => slot.start === params.time)
+            : null,
+        };
+      }));
+
+      if (params.availableOnly) {
+        items = items.filter((item) => (item.availableSlotCount ?? 0) > 0);
       }
 
       if (params.sort === "price") {

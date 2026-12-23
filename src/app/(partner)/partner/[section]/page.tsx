@@ -1,0 +1,47 @@
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { requirePartner } from "@/lib/auth/session";
+import { createClient } from "@/lib/supabase/server";
+import { getPartnerMemberships } from "@/modules/partner/data/context";
+
+const sections: Record<string,{title:string;description:string;table:string;columns:string[];order:string;permission?:string}> = {
+  bookings:{title:"Bookings",description:"Manage incoming requests and follow the status of reservations for your pitches.",table:"bookings",columns:["booking_code","pitch_id","starts_at","ends_at","status","payment_method","payment_status","total_customer_mad"],order:"created_at"},
+  facilities:{title:"Facilities & pitches",description:"Review your assigned facilities and their pitches. Changes remain subject to CASANIM approval where required.",table:"facilities",columns:["name","neighborhood","city","status","verification_method","created_at"],order:"created_at"},
+  finance:{title:"Finance",description:"Your partner ledger and settlement history. Read-only financial records are protected by partner-manager permissions.",table:"financial_ledger",columns:["booking_id","entry_type","amount_mad","currency","description","external_reference","created_at"],order:"created_at",permission:"finance"},
+  reviews:{title:"Customer reviews",description:"Read customer feedback and follow up through the permitted partner response workflow.",table:"reviews",columns:["pitch_id","pitch_rating","facility_rating","comment","status","created_at"],order:"created_at"},
+  maintenance:{title:"Maintenance reports",description:"Track facility and pitch maintenance reports and expected reopening.",table:"maintenance_reports",columns:["facility_id","pitch_id","reason","expected_reopen_at","status","created_at"],order:"created_at"},
+  staff:{title:"Staff & access",description:"Review staff membership and facility assignments for your partner account.",table:"partner_memberships",columns:["user_id","member_role","permissions","is_active","created_at"],order:"created_at",permission:"manager"},
+  support:{title:"Partner support",description:"Track support requests linked to your partner account.",table:"support_tickets",columns:["subject","category","priority","status","created_at"],order:"created_at"},
+  "check-in":{title:"Reception & check-in",description:"Find today's bookings and mark arrivals using the secure check-in action.",table:"bookings",columns:["booking_code","pitch_id","starts_at","ends_at","status","payment_method"],order:"starts_at"},
+};
+
+function display(v:unknown,k:string){if(v===null||v===undefined||v==="")return "—";if(k.endsWith("_at")){const d=new Date(String(v));return Number.isNaN(d.valueOf())?String(v):d.toLocaleString("en-GB",{dateStyle:"medium",timeStyle:"short",timeZone:"Africa/Casablanca"});}return typeof v==="object"?JSON.stringify(v):String(v);}
+
+export default async function PartnerSectionPage({params}:{params:Promise<{section:string}>}) {
+  const {section}=await params;const config=sections[section];if(!config)notFound();
+  const user=await requirePartner(`/partner/${section}`);
+  const memberships=await getPartnerMemberships(user.id);
+  if(config.permission==="manager"&&!memberships.some(m=>m.member_role==="manager"))redirect("/forbidden");
+  if(config.permission==="finance"&&!memberships.some(m=>m.member_role==="manager"||m.permissions?.view_finance===true))redirect("/forbidden");
+  const accountIds=memberships.map(m=>m.partner_account_id);
+  const supabase=await createClient();
+  let query=(supabase as any).from(config.table).select("*").order(config.order,{ascending:false}).limit(100);
+  if(["facilities","partner_memberships","financial_ledger","support_tickets"].includes(config.table)) {
+    if(config.table==="facilities"||config.table==="support_tickets") query=query.in(config.table==="facilities"?"partner_account_id":"partner_account_id",accountIds);
+    if(config.table==="partner_memberships"||config.table==="financial_ledger") query=query.in("partner_account_id",accountIds);
+  } else if(["bookings","reviews","maintenance_reports"].includes(config.table)) {
+    const {data:facilityRows}=await (supabase as any).from("facilities").select("id").in("partner_account_id",accountIds);
+    const facilityIds=(facilityRows??[]).map((f:any)=>f.id);
+    const {data:pitchRows}=facilityIds.length?await (supabase as any).from("pitches").select("id").in("facility_id",facilityIds):{data:[]};
+    const pitchIds=(pitchRows??[]).map((p:any)=>p.id);
+    query=pitchIds.length?query.in("pitch_id",pitchIds):query.eq("pitch_id","00000000-0000-0000-0000-000000000000");
+  }
+  const {data,error}=await query;
+  return <div>
+    <div className="cp-heading"><div><p className="cp-eyebrow">PARTNER OPERATIONS</p><h1>{config.title}</h1><p className="cp-subtitle">{config.description}</p></div><Link href="/partner" className="cp-muted">← Overview</Link></div>
+    <section className="cp-card"><div className="cp-section-head"><h2 className="cp-section-title">Latest records</h2><span className="cp-muted">{error?"Unavailable":`${data?.length??0} records shown`}</span></div>
+      {error?<div className="cp-error">This data could not be loaded with your current partner permissions.</div>:!data?.length?<div className="cp-empty">No records to display yet.</div>:<div className="cp-table-wrap"><table className="cp-table"><thead><tr>{config.columns.map(c=><th key={c}>{c.replaceAll("_"," ")}</th>)}</tr></thead><tbody>{data.map((row:Record<string,unknown>,i:number)=><tr key={String(row.id??row.key??i)}>{config.columns.map(c=><td key={c}>{c==="status"?<span className={`cp-status ${String(row[c]??"").toLowerCase()}`}>{display(row[c],c)}</span>:display(row[c],c)}</td>)}</tr>)}</tbody></table></div>}
+    </section>
+    <p className="cp-note">Actions that change bookings, staff access, pricing or financial records will be connected only to the corresponding permission-checked database operations.</p>
+  </div>;
+}

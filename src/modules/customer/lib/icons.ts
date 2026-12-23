@@ -1,0 +1,83 @@
+import {
+  BadgeCheck,
+  Banknote,
+  Bell,
+  BriefcaseMedical,
+  Camera,
+  CircleDot,
+  ClipboardCheck,
+  Coffee,
+  CreditCard,
+  DoorOpen,
+  GlassWater,
+  Lightbulb,
+  Lock,
+  ParkingSquare,
+  RefreshCcw,
+  ShieldCheck,
+  Shirt,
+  ShowerHead,
+  Wifi,
+  CalendarClock,
+  Wallet,
+  Star,
+  Megaphone,
+  MessageSquareWarning,
+  Hourglass,
+  ShieldAlert,
+  CalendarCheck,
+  type LucideIcon,
+} from "lucide-react";
+import type { AmenityId, BadgeId, NotificationType } from "../domain/types";
+
+export const AMENITY_ICONS: Record<AmenityId, LucideIcon> = {
+  changing_rooms: DoorOpen,
+  showers: ShowerHead,
+  parking: ParkingSquare,
+  floodlights: Lightbulb,
+  cafe: Coffee,
+  water: GlassWater,
+  wifi: Wifi,
+  lockers: Lock,
+  first_aid: BriefcaseMedical,
+  bibs: Shirt,
+  ball: CircleDot,
+};
+
+export const BADGE_ICONS: Record<BadgeId, LucideIcon> = {
+  verified_facility: BadgeCheck,
+  photos_verified: Camera,
+  inspected: ClipboardCheck,
+  pay_at_facility: Banknote,
+  online_payment: CreditCard,
+  free_cancellation: ShieldCheck,
+};
+
+export const NOTIFICATION_ICONS: Record<NotificationType, LucideIcon> = {
+  booking_update: CalendarCheck,
+  payment_update: Wallet,
+  refund_update: RefreshCcw,
+  modification_request: CalendarClock,
+  reminder_24h: Bell,
+  reminder_1h: Hourglass,
+  review_invitation: Star,
+  appeal_update: MessageSquareWarning,
+  availability_alert: Bell,
+  waitlist_open: Hourglass,
+  reliability_warning: ShieldAlert,
+  announcement: Megaphone,
+};
+
+export const AMENITY_ORDER: AmenityId[] = [
+  "floodlights",
+  "changing_rooms",
+  "showers",
+  "parking",
+  "cafe",
+  "water",
+  "lockers",
+  "wifi",
+  "first_aid",
+  "bibs",
+  "ball",
+];

@@ -84,7 +84,7 @@ function mapPitch(row: DbRow): Pitch {
   const photos = (row.pitch_photos ?? [])
     .filter((photo: DbRow) =>
       photo.approval_status === "approved" &&
-      (!photo.is_demo || /^https?:\\/\\//i.test(String(photo.storage_path ?? ""))),
+      (!photo.is_demo || String(photo.storage_path ?? "").startsWith("https://") || String(photo.storage_path ?? "").startsWith("http://")),
     )
     .sort((a: DbRow, b: DbRow) => Number(a.sort_order) - Number(b.sort_order))
     .map((photo: DbRow) => ({

@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 
 export async function decidePartnerBooking(bookingId: string, accept: boolean, _formData: FormData): Promise<void> {
   const user = await getSessionUser();
-  if (!user || !["partner_manager", "partner_staff", "super_admin"].includes(user.role)) {
+  if (!user || (user.role !== "partner_manager" && user.role !== "partner_staff" && user.role !== "super_admin")) {
     throw new Error("You do not have permission to manage bookings.");
   }
   const supabase = await createClient();

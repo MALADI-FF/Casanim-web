@@ -43,9 +43,9 @@ See `.env.example`. Only the Supabase **publishable/anon** key is used. The serv
 Public: `/`, `/pitches`, `/pitches/[slug]`, `/login`, `/register`, `/support`, `/legal/cancellation`, `/forbidden`.
 Customer: `/pitches/[slug]/book`, `/account`, `/account/{bookings,payments,notifications,favourites,reviews,penalties,profile,security}`, `/account/bookings/[reference]`, `/account/payments/[id]`.
 
-Super Admin: `/admin` and `/admin/{bookings,partners,facilities,pitches,customers,finance,reviews,disputes,support,notifications,performance,audit-logs,settings}`.
+Super Admin: `/admin` and `/admin/{bookings,partners,facilities,pitches,pricing,availability,customers,finance,reviews,disputes,support,notifications,performance,audit-logs,settings}`.
 
-Partner manager / staff: `/partner` and `/partner/{bookings,facilities,pitches,check-in,reviews,maintenance,support}`. Finance and staff administration are restricted to partner managers.
+Partner manager / staff: `/partner` and `/partner/{bookings,facilities,pitches,pricing,availability,check-in,reviews,maintenance,support}`. Finance and staff administration are restricted to partner managers.
 
 ## Security model
 

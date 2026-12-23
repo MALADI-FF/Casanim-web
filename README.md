@@ -1,6 +1,6 @@
-# CASANIM — customer website and booking experience
+# CASANIM — shared booking platform
 
-The customer-facing module of the shared CASANIM Next.js application: discovery, pitch details, booking, and the customer account. The admin (`/admin`) and partner (`/partner`) modules are built separately and are **not** part of this code. See [`docs/INTEGRATION.md`](docs/INTEGRATION.md) for merge instructions and [`docs/BACKEND_INTERFACES.md`](docs/BACKEND_INTERFACES.md) for what the database layer must provide.
+One Next.js application for the public customer website, internal Super Admin dashboard and partner operations dashboard. All three experiences share one Supabase project, authentication system and database. The admin and partner modules live in separate route groups and reuse the shared Supabase clients and role guards.
 
 ## Stack
 
@@ -41,13 +41,17 @@ See `.env.example`. Only the Supabase **publishable/anon** key is used. The serv
 ## Routes
 
 Public: `/`, `/pitches`, `/pitches/[slug]`, `/login`, `/register`, `/support`, `/legal/cancellation`, `/forbidden`.
-Needs a signed-in customer: `/pitches/[slug]/book`, `/account`, `/account/{bookings,payments,notifications,favourites,reviews,penalties,profile,security}`, `/account/bookings/[reference]`, `/account/payments/[id]`.
+Customer: `/pitches/[slug]/book`, `/account`, `/account/{bookings,payments,notifications,favourites,reviews,penalties,profile,security}`, `/account/bookings/[reference]`, `/account/payments/[id]`.
+
+Super Admin: `/admin` and `/admin/{bookings,partners,facilities,pitches,pricing,availability,customers,finance,reviews,disputes,support,notifications,performance,audit-logs,settings}`.
+
+Partner manager / staff: `/partner` and `/partner/{bookings,facilities,pitches,pricing,availability,check-in,reviews,maintenance,support}`. Finance and staff administration are restricted to partner managers.
 
 ## Security model
 
-- `src/middleware.ts` refreshes the session and guards routes. `/admin` is admin-only, `/partner` is partner or admin, `/account` is customer-only. Anonymous visitors are sent to `/login?next=…`. A signed-in customer requesting `/admin` or `/partner` gets an HTTP **403**. Partners and admins who open `/account` or sign in are sent to their own dashboard.
+- `src/middleware.ts` refreshes the session and guards routes. `/admin` is Super Admin-only, `/partner` is partner manager/staff or Super Admin, `/account` is customer-only. Anonymous visitors are sent to `/login?next=…`. A signed-in customer requesting `/admin` or `/partner` gets an HTTP **403**. Partners and admins who open `/account` or sign in are sent to their own dashboard.
 - Pages under `/account` and the booking page call `requireCustomer()` again on the server. Every server action goes through `withCustomer()`. No decision relies on client-side role checks.
-- Roles are read from `app_metadata.role` (`customer` | `partner` | `admin`; anything else is treated as `customer`). `app_metadata` can only be changed server-side. Data access is meant to be protected by Supabase RLS once the schema exists.
+- Roles are read from the signed-in user's `public.profiles.role` row: `customer`, `partner_manager`, `partner_staff` or `super_admin`. Unknown roles fail closed as customer. Route guards are server-side and Supabase RLS remains the data-access authority.
 - Only customer registration is public. There is no partner registration.
 - Redirect targets (`next`) are restricted to same-site relative paths.
 
@@ -55,6 +59,11 @@ Needs a signed-in customer: `/pitches/[slug]/book`, `/account`, `/account/{booki
 
 Arabic, French and English with real RTL (`dir="rtl"`, logical CSS properties). The choice is stored in the `casanim_locale` cookie. Messages live in `src/modules/customer/i18n/catalogs`, where each key holds all three languages, so a missing translation is a compile error. Currency is MAD (`DH`) only.
 
-## Payments, notifications, AI support
+## Integration status and production follow-ups
 
-None of these backends exist yet, and none are faked in production. Each has a typed seam in the repository (`createBooking` → `next.redirect`, `startDebtPayment`, `getSupportThread.assistantMode`, `listNotifications`). See `docs/BACKEND_INTERFACES.md`.
+- The admin and partner dashboards currently provide database-backed overview/list screens and the initial secure moderation, dispute, support, booking-confirmation and check-in actions.
+- The customer Supabase repository remains a stub. Its contract is documented in `docs/BACKEND_INTERFACES.md` and must be mapped to the existing database before real customer bookings can run.
+- Payment provider/webhook, refund and payout automation, scheduled booking lifecycle, notification jobs, SMS OTP provider, AI support backend and Storage photo uploads are not connected yet.
+- Partner staff invitations and permission editing, facility/pitch editing and availability management still need their dedicated secure workflows.
+- The live Supabase schema currently has no tracked migration files; add a reproducible migration baseline before production deployment.
+- Run `npm run check` before merging or deploying.

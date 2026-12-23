@@ -1,11 +1,11 @@
-# Backend interfaces awaiting the approved database schema
+# Customer backend interfaces to implement against the live CASANIM schema
 
 The customer module talks to data **only** through `CasanimRepository`
-(`src/modules/customer/data/repository.ts`). Nothing here creates tables, migrations or SQL, and no schema is implied. This document lists what the schema-backed implementation (`src/modules/customer/data/supabase/repository.ts`, currently a stub returning `NOT_CONNECTED`) has to provide.
+(`src/modules/customer/data/repository.ts`). The live Supabase schema already exists. This document lists what the customer schema-backed implementation (`src/modules/customer/data/supabase/repository.ts`, currently a stub returning `NOT_CONNECTED`) must provide. Do not create a parallel schema to satisfy these UI types; map them to the existing tables and secure RPCs.
 
 All methods return `Result<T>`: `{ ok: true, data }` or `{ ok: false, error: { code, message? } }`. Error codes: `NOT_CONNECTED, UNAUTHENTICATED, FORBIDDEN, PHONE_NOT_VERIFIED, BOOKING_RESTRICTED, VALIDATION, SLOT_UNAVAILABLE, NOT_FOUND, CONFLICT, TERMS_NOT_ACCEPTED, INVALID_OTP, NOT_ELIGIBLE, RATE_LIMITED, INVALID_CREDENTIALS, CONFIGURATION, UNKNOWN`. The UI already maps each to a translated message.
 
-Domain types live in `src/modules/customer/domain/types.ts`. They are the **customer-facing contract**, not a table design. Map them from whatever the schema ends up being.
+Domain types live in `src/modules/customer/domain/types.ts`. They are the **customer-facing contract**, not a table design. Map them to the live CASANIM schema and use secure RPCs for state-changing operations.
 
 ## Catalogue (public, must never return unapproved facilities)
 
@@ -60,7 +60,7 @@ Sign-in/up, session refresh, sign-out, password change, "sign out other devices"
 
 ## Assumptions to confirm
 
-1. Role claim: `app_metadata.role` ∈ `customer | partner | admin`.
+1. Roles come from `public.profiles.role`: `customer | partner_manager | partner_staff | super_admin`. The shared session and middleware resolve this database role; do not use user-editable metadata for authorisation.
 2. QR payload: `casanim:booking:<reservation code>` (see `lib/qr.ts`). The partner check-in tool must resolve the code server-side.
 3. Booking reference format `CZ-######` is display-only. Any unique reference works.
 4. `phone_confirmed_at` on the Supabase user is the source of truth for "phone verified".

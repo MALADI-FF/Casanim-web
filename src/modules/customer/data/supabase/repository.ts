@@ -2,6 +2,7 @@ import "server-only";
 
 import { createClient } from "@/lib/supabase/server";
 import type {
+  Booking,
   DayAvailability,
   FeeConfig,
   Pitch,
@@ -132,7 +133,7 @@ function mapPitch(row: DbRow): Pitch {
   };
 }
 
-function mapBooking(row: DbRow) {
+function mapBooking(row: DbRow): Booking {
   const pitch = row.pitches ?? {};
   const facility = pitch.facilities ?? {};
   const startsAt = String(row.starts_at);
@@ -159,9 +160,9 @@ function mapBooking(row: DbRow) {
     date: localDate(startsAt),
     start: localTime(startsAt),
     end: localTime(endsAt),
-    status: String(row.status),
-    paymentMethod: String(row.payment_method),
-    paymentStatus,
+    status: String(row.status) as Booking["status"],
+    paymentMethod: String(row.payment_method) as Booking["paymentMethod"],
+    paymentStatus: paymentStatus as Booking["paymentStatus"],
     price: {
       pitchPrice: Number(row.pitch_price_mad ?? 0),
       casanimFee: Number(row.platform_fee_mad ?? 0),

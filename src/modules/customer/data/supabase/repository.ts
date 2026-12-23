@@ -498,10 +498,15 @@ export function createSupabaseRepository(): CasanimRepository {
       const supabase = await createClient();
       const { data, error } = await supabase.rpc("get_public_stats").single();
       if (error) return err("UNKNOWN", error.message);
+      const stats = data as {
+        facilities?: number | string | null;
+        pitches?: number | string | null;
+        completed_bookings?: number | string | null;
+      } | null;
       return ok({
-        facilities: Number(data.facilities ?? 0),
-        pitches: Number(data.pitches ?? 0),
-        completedBookings: Number(data.completed_bookings ?? 0),
+        facilities: Number(stats?.facilities ?? 0),
+        pitches: Number(stats?.pitches ?? 0),
+        completedBookings: Number(stats?.completed_bookings ?? 0),
       } satisfies PublicStats);
     },
 

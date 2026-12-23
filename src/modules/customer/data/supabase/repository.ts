@@ -120,7 +120,7 @@ function mapPitch(row: DbRow): Pitch {
       name: String(facility.name ?? ""),
       approvalStatus: facility.status === "approved" ? "approved" : "pending",
       cityId: String(facility.city ?? "Casablanca").toLowerCase().replace(/\\s+/g, "-"),
-      neighbourhoodId: String(facility.neighborhood ?? "").toLowerCase().replace(/\\s+/g, "-"),
+      neighbourhoodId: normalizeNeighbourhoodId(facility.neighborhood),
       address: String(facility.address ?? ""),
       latitude: latitude ?? 0,
       longitude: longitude ?? 0,
@@ -175,7 +175,7 @@ function mapBooking(row: DbRow): Booking {
     pitchName: String(pitch.name ?? ""),
     facilityName: String(facility.name ?? ""),
     cityId: String(facility.city ?? "Casablanca").toLowerCase(),
-    neighbourhoodId: String(facility.neighborhood ?? "").toLowerCase().replace(/\\s+/g, "-"),
+    neighbourhoodId: normalizeNeighbourhoodId(facility.neighborhood),
     address: String(facility.address ?? ""),
     latitude: numberOrNull(facility.latitude) ?? 0,
     longitude: numberOrNull(facility.longitude) ?? 0,
@@ -231,9 +231,7 @@ function mapReview(row: DbRow): Review {
     photos: Array.isArray(row.photo_paths) ? row.photo_paths : [],
     createdAt: String(row.created_at),
     updatedAt: String(row.created_at),
-    neighbourhoodId: facility.neighborhood
-      ? String(facility.neighborhood).toLowerCase().replace(/\\s+/g, "-")
-      : undefined,
+    neighbourhoodId: facility.neighborhood ? normalizeNeighbourhoodId(facility.neighborhood) : undefined,
   };
 }
 

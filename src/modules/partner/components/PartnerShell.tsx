@@ -8,7 +8,8 @@ export function PartnerShell({ children, userName, memberships }: { children: Re
   const links = [
     { label: "Overview", href: "/partner", icon: LayoutDashboard },
     { label: "Bookings", href: "/partner/bookings", icon: CalendarDays },
-    { label: "Facilities & pitches", href: "/partner/facilities", icon: Building2 },
+    { label: "Facilities", href: "/partner/facilities", icon: Building2 },
+    { label: "Pitches", href: "/partner/pitches", icon: ClipboardCheck },
     { label: "Reception / check-in", href: "/partner/check-in", icon: ClipboardCheck },
     { label: "Staff & access", href: "/partner/staff", icon: Users },
     ...(canFinance ? [{ label: "Finance", href: "/partner/finance", icon: Banknote }] : []),

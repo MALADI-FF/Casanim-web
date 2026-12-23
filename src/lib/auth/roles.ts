@@ -1,17 +1,17 @@
 import type { AppRole } from "./types";
 
-/**
- * ASSUMPTION (to be aligned with the approved schema / admin module):
- * the user's role is carried in the server-controlled `app_metadata.role` claim
- * (`customer` | `partner` | `admin`). `app_metadata` can only be written by trusted
- * server code, never by the end user. Unknown or missing values are treated as `customer`,
- * so a misconfiguration can never elevate privileges.
- *
- * This is the only place that needs to change if roles move to a table / custom claim.
- */
+/** Database profile roles are the source of truth for CASANIM authorisation. */
+export function roleFromProfileRole(value: unknown): AppRole {
+  if (value === "super_admin" || value === "partner_manager" || value === "partner_staff") return value;
+  return "customer";
+}
+
+/** Backward-compatible fallback for trusted app_metadata claims. */
 export function roleFromAppMetadata(meta: Record<string, unknown> | null | undefined): AppRole {
   const role = meta?.role;
-  if (role === "admin" || role === "super_admin") return "admin";
-  if (role === "partner") return "partner";
+  if (role === "super_admin" || role === "admin") return "super_admin";
+  if (role === "partner_manager" || role === "partner_staff" || role === "partner") {
+    return role === "partner" ? "partner_manager" : role;
+  }
   return "customer";
 }

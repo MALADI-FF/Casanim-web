@@ -22,7 +22,7 @@ export default async function PartnerSectionPage({params}:{params:Promise<{secti
   const user=await requirePartner(`/partner/${section}`);
   const memberships=await getPartnerMemberships(user.id);
   if(config.permission==="manager"&&!memberships.some(m=>m.member_role==="manager"))redirect("/forbidden");
-  if(config.permission==="finance"&&!memberships.some(m=>m.member_role==="manager"||m.permissions?.view_finance===true))redirect("/forbidden");
+  if(config.permission==="finance"&&!memberships.some(m=>m.member_role==="manager"))redirect("/forbidden");
   const accountIds=memberships.map(m=>m.partner_account_id);
   const supabase=await createClient();
   let query=(supabase as any).from(config.table).select("*").order(config.order,{ascending:false}).limit(100);

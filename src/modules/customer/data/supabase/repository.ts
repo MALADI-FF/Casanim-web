@@ -25,6 +25,15 @@ const localeText = (value: unknown) => {
   return { en: text, fr: text, ar: text };
 };
 
+function normalizeNeighbourhoodId(value: unknown): string {
+  return String(value ?? "")
+    .normalize("NFD")
+    .replace(/[\\u0300-\\u036f]/g, "")
+    .toLocaleLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+}
+
 const localDate = (value: string) =>
   new Intl.DateTimeFormat("en-CA", {
     timeZone: "Africa/Casablanca",
@@ -470,6 +479,74 @@ export function createSupabaseRepository(): CasanimRepository {
         output.push(grouped.get(key) ?? { date: key, closed: true, slots: [] });
       }
       return ok(output);
+    },
+
+    async getReliability(userId) {
+      const supabase = await createClient();
+      const { data, error } = await supabase
+        .from("customer_incidents")
+        .select("id,booking_id,incident_type,status,warning_level,debt_amount_mad,debt_paid_at,created_at")
+        .eq("customer_id", userId)
+        .order("created_at", { ascending: false });
+      if (error) return err("UNKNOWN", error.message);
+
+      const incidents = (data ?? []) as DbRow[];
+      const bookingIds = [...new Set(incidents.map((row) => row.booking_id).filter(Boolean).map(String))];
+      const bookingCodes = new Map<string, string>();
+      if (bookingIds.length) {
+        const { data: bookings, error: bookingError } = await supabase
+          .from("bookings")
+          .select("id,booking_code")
+          .in("id", bookingIds);
+        if (bookingError) return err("UNKNOWN", bookingError.message);
+        for (const booking of (bookings ?? []) as DbRow[]) {
+          bookingCodes.set(String(booking.id), String(booking.booking_code));
+        }
+      }
+
+      const activeIncidents = incidents.filter((row) => row.status === "active");
+      const mappedIncidents = incidents.map((row) => ({
+        id: String(row.id),
+        kind: String(row.incident_type) as "no_show" | "late_cancellation",
+        bookingReference: row.booking_id ? bookingCodes.get(String(row.booking_id)) ?? "" : "",
+        occurredAt: String(row.created_at),
+        reasonRequested: row.status === "active",
+        customerReason: null,
+        active: row.status === "active",
+      }));
+      const debts = incidents
+        .filter((row) => Number(row.debt_amount_mad ?? 0) > 0)
+        .map((row) => ({
+          id: String(row.id),
+          reason: localeText(row.incident_type === "no_show" ? "No-show penalty" : "Late cancellation penalty"),
+          amount: Number(row.debt_amount_mad),
+          status: row.debt_paid_at ? "paid" as const : "unpaid" as const,
+          createdAt: String(row.created_at),
+          paidAt: row.debt_paid_at ? String(row.debt_paid_at) : null,
+          bookingReference: row.booking_id ? bookingCodes.get(String(row.booking_id)) ?? null : null,
+        }));
+
+      const latestIncidentAt = activeIncidents[0]?.created_at;
+      let consecutiveSuccessfulBookings = 0;
+      let bookingQuery = supabase
+        .from("bookings")
+        .select("id,starts_at")
+        .eq("customer_id", userId)
+        .eq("status", "completed")
+        .order("starts_at", { ascending: false })
+        .limit(100);
+      if (latestIncidentAt) bookingQuery = bookingQuery.gt("starts_at", String(latestIncidentAt));
+      const { data: completed, error: completedError } = await bookingQuery;
+      if (completedError) return err("UNKNOWN", completedError.message);
+      consecutiveSuccessfulBookings = completed?.length ?? 0;
+
+      return ok({
+        activeStrikes: activeIncidents.length,
+        consecutiveSuccessfulBookings,
+        incidents: mappedIncidents,
+        debts,
+        bookingRestricted: debts.some((debt) => debt.status !== "paid"),
+      });
     },
 
     async getPitchReviews(pitchId, limit) {

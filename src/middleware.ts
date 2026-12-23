@@ -12,27 +12,19 @@ export async function middleware(request: NextRequest) {
 
   if (isDemoMode()) {
     const demo = DEMO_USERS.find((u) => u.id === request.cookies.get(DEMO_COOKIE)?.value);
-    if (demo) {
-      const role: AppRole = demo.role === "admin" ? "super_admin" : demo.role === "partner" ? "partner_manager" : "customer";
-      identity = { id: demo.id, role };
-    }
+    if (demo) identity = { id: demo.id, role: demo.role };
   } else if (hasSupabaseEnv()) {
     const result = await updateSession(request);
     response = result.response;
-    if (result.claims) {
-      identity = {
-        id: result.claims.sub,
-        role: result.claims.profile_role
-          ? roleFromProfileRole(result.claims.profile_role)
-          : roleFromAppMetadata(result.claims.app_metadata),
-      };
-    }
+    if (result.claims) identity = {
+      id: result.claims.sub,
+      role: result.claims.profile_role ? roleFromProfileRole(result.claims.profile_role) : roleFromAppMetadata(result.claims.app_metadata),
+    };
   }
 
   const redirectTo = (path: string, search?: Record<string, string>) => {
     const url = request.nextUrl.clone();
-    url.pathname = path;
-    url.search = "";
+    url.pathname = path; url.search = "";
     for (const [k, v] of Object.entries(search ?? {})) url.searchParams.set(k, v);
     const r = NextResponse.redirect(url);
     for (const c of response.cookies.getAll()) r.cookies.set(c);
@@ -40,8 +32,7 @@ export async function middleware(request: NextRequest) {
   };
   const forbidden = () => {
     const url = request.nextUrl.clone();
-    url.pathname = "/forbidden";
-    url.search = "";
+    url.pathname = "/forbidden"; url.search = "";
     const r = NextResponse.rewrite(url, { status: 403 });
     for (const c of response.cookies.getAll()) r.cookies.set(c);
     return r;
@@ -64,9 +55,7 @@ export async function middleware(request: NextRequest) {
     if (identity.role !== "customer") return redirectTo(homeForRole(identity.role));
     return response;
   }
-  if ((pathname === "/login" || pathname === "/register") && identity) {
-    return redirectTo(homeForRole(identity.role));
-  }
+  if ((pathname === "/login" || pathname === "/register") && identity) return redirectTo(homeForRole(identity.role));
   return response;
 }
 

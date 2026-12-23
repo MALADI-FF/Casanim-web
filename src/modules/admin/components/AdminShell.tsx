@@ -11,6 +11,8 @@ const navigation = [
   { label: "Partners", href: "/admin/partners", icon: Building2 },
   { label: "Facilities", href: "/admin/facilities", icon: BadgeCheck },
   { label: "Pitches", href: "/admin/pitches", icon: Building2 },
+  { label: "Pricing", href: "/admin/pricing", icon: Banknote },
+  { label: "Availability", href: "/admin/availability", icon: CalendarDays },
   { label: "Customers", href: "/admin/customers", icon: Users },
   { label: "Finance", href: "/admin/finance", icon: Banknote },
   { label: "Reviews", href: "/admin/reviews", icon: MessageSquareWarning },

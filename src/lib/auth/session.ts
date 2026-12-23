@@ -13,11 +13,7 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
     const id = (await cookies()).get(DEMO_COOKIE)?.value;
     const u = findDemoUser(id);
     if (!u) return null;
-    return {
-      id: u.id, email: u.email, fullName: u.fullName, phone: u.phone, phoneVerified: u.phoneVerified,
-      role: u.role === "admin" ? "super_admin" : u.role === "partner" ? "partner_manager" : "customer",
-      isDemo: true,
-    };
+    return { id: u.id, email: u.email, fullName: u.fullName, phone: u.phone, phoneVerified: u.phoneVerified, role: u.role, isDemo: true };
   }
   if (!hasSupabaseEnv()) return null;
   try {
@@ -26,10 +22,8 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
     if (authError || !authData.user) return null;
     const user = authData.user;
     const { data: profile, error: profileError } = await supabase
-      .from("profiles")
-      .select("role,status,full_name,phone_e164,phone_verified_at")
-      .eq("id", user.id)
-      .maybeSingle();
+      .from("profiles").select("role,status,full_name,phone_e164,phone_verified_at")
+      .eq("id", user.id).maybeSingle();
     if (profileError || !profile || profile.status !== "active") return null;
     return {
       id: user.id,
@@ -40,9 +34,7 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
       role: roleFromProfileRole(profile.role),
       isDemo: false,
     };
-  } catch {
-    return null;
-  }
+  } catch { return null; }
 });
 
 export async function requireCustomer(next: string): Promise<SessionUser> {
@@ -62,8 +54,6 @@ export async function requireSuperAdmin(next = "/admin"): Promise<SessionUser> {
 export async function requirePartner(next = "/partner"): Promise<SessionUser> {
   const user = await getSessionUser();
   if (!user) redirect(`/login?next=${encodeURIComponent(next)}`);
-  if (user.role !== "partner_manager" && user.role !== "partner_staff" && user.role !== "super_admin") {
-    redirect("/forbidden");
-  }
+  if (user.role !== "partner_manager" && user.role !== "partner_staff" && user.role !== "super_admin") redirect("/forbidden");
   return user;
 }

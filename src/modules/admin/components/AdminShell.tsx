@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import {
-  Activity, BadgeCheck, Banknote, Bell, Building2, CalendarDays, ClipboardList,
+  Activity, BadgeCheck, Banknote, Bell, Building2, CalendarDays,
   FileClock, Headset, LayoutDashboard, MessageSquareWarning, Settings2, ShieldCheck, Users,
 } from "lucide-react";
 

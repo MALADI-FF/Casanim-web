@@ -34,7 +34,7 @@ begin
     select
       t.id as pitch_id,
       d.day,
-      ((d.day::timestamp + r.opens_at) at time zone 'Africa/Casablanca') as starts_at,
+      ((d.day::timestamp + r.opens_at + make_interval(mins => s.offset_minutes)) at time zone 'Africa/Casablanca') as starts_at,
       ((d.day::timestamp + r.opens_at + make_interval(mins => s.offset_minutes + 60)) at time zone 'Africa/Casablanca') as ends_at,
       t.base_price_mad
     from target_pitch t
@@ -101,6 +101,8 @@ $function$;
 revoke all on function private.get_pitch_availability(uuid, date, integer) from public;
 revoke all on function private.get_public_stats() from public;
 grant usage on schema private to anon, authenticated;
+grant execute on function private.is_admin() to anon;
+grant execute on function private.can_access_facility(uuid) to anon;
 grant execute on function private.get_pitch_availability(uuid, date, integer) to anon, authenticated;
 grant execute on function private.get_public_stats() to anon, authenticated;
 

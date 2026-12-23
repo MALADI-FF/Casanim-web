@@ -424,7 +424,7 @@ export function createSupabaseRepository(): CasanimRepository {
         page: 1,
         pageSize: Math.max(1, Math.min(limit, 24)),
       });
-      return result.ok ? ok(result.data.items.map((item) => item.pitch)) : result;
+      return result.ok ? ok(result.data.items) : result;
     },
 
     async getPitchBySlug(slug) {

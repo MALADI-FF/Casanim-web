@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import Link from "next/link";
 import { Activity, Banknote, Building2, CalendarCheck, CircleAlert, Users } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
@@ -27,7 +28,7 @@ export default async function AdminOverviewPage() {
     { label: "Paid transactions", value: paidPayments, icon: Banknote, foot: "Verified paid payment records" },
   ];
   return <div>
-    <div className="ca-heading"><div><p className="ca-eyebrow">OVERVIEW</p><h1>Good to see you.</h1><p className="ca-subtitle">Here's what's happening across CASANIM today.</p></div><span className="ca-date-chip">Casablanca · MAD</span></div>
+    <div className="ca-heading"><div><p className="ca-eyebrow">OVERVIEW</p><h1>Good to see you.</h1><p className="ca-subtitle">Here is what is happening across CASANIM today.</p></div><span className="ca-date-chip">Casablanca · MAD</span></div>
     <div className="ca-grid">{stats.map(s=><section className="ca-card" key={s.label}><div className="ca-stat-top"><span>{s.label}</span><span className="ca-stat-icon"><s.icon size={16}/></span></div><div className="ca-stat-value">{s.value === null ? "—" : s.value.toLocaleString("en-US")}</div><div className="ca-stat-foot">{s.foot}</div></section>)}</div>
     <div className="ca-two-col">
       <section className="ca-card"><div className="ca-section-head"><h2 className="ca-section-title">Needs your attention</h2><Activity size={17} color="#718078"/></div>

@@ -10,6 +10,8 @@ export function PartnerShell({ children, userName, memberships }: { children: Re
     { label: "Bookings", href: "/partner/bookings", icon: CalendarDays },
     { label: "Facilities", href: "/partner/facilities", icon: Building2 },
     { label: "Pitches", href: "/partner/pitches", icon: ClipboardCheck },
+    { label: "Pricing", href: "/partner/pricing", icon: Banknote },
+    { label: "Availability", href: "/partner/availability", icon: CalendarDays },
     { label: "Reception / check-in", href: "/partner/check-in", icon: ClipboardCheck },
     { label: "Staff & access", href: "/partner/staff", icon: Users },
     ...(canFinance ? [{ label: "Finance", href: "/partner/finance", icon: Banknote }] : []),

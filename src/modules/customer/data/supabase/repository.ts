@@ -82,10 +82,13 @@ function mapPitch(row: DbRow): Pitch {
       String(b.valid_from ?? "").localeCompare(String(a.valid_from ?? "")),
     );
   const photos = (row.pitch_photos ?? [])
-    .filter((photo: DbRow) => photo.approval_status === "approved" && !photo.is_demo)
+    .filter((photo: DbRow) =>
+      photo.approval_status === "approved" &&
+      (!photo.is_demo || /^https?:\\/\\//i.test(String(photo.storage_path ?? ""))),
+    )
     .sort((a: DbRow, b: DbRow) => Number(a.sort_order) - Number(b.sort_order))
     .map((photo: DbRow) => ({
-      url: photo.public_url ?? photo.url ?? "",
+      url: photo.public_url ?? photo.url ?? photo.storage_path ?? "",
       alt: photo.alt_text || row.name || "CASANIM football pitch",
     }))
     .filter((photo: { url: string }) => Boolean(photo.url));

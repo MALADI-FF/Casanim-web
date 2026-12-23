@@ -95,6 +95,8 @@ function mapPitch(row: DbRow): Pitch {
   const amenities = Array.isArray(facility.amenities) ? facility.amenities : [];
   const ratingAverage = numberOrNull(row.rating_average);
   const ratingCount = Number(row.rating_count ?? 0);
+  const facilityRatingAverage = numberOrNull(facility.rating_average);
+  const facilityRatingCount = Number(facility.rating_count ?? 0);
 
   return {
     id: String(row.id),
@@ -110,8 +112,8 @@ function mapPitch(row: DbRow): Pitch {
       address: String(facility.address ?? ""),
       latitude: latitude ?? 0,
       longitude: longitude ?? 0,
-      ratingAverage,
-      ratingCount,
+      ratingAverage: facilityRatingAverage,
+      ratingCount: facilityRatingCount,
       badges: facility.verified_at ? ["verified_facility"] : [],
       publicPhone: null,
       description: localeText(facility.description),
@@ -494,17 +496,12 @@ export function createSupabaseRepository(): CasanimRepository {
 
     async getPublicStats() {
       const supabase = await createClient();
-      const [facilities, pitches] = await Promise.all([
-        supabase.from("facilities").select("id", { count: "exact", head: true }).eq("status", "approved"),
-        supabase.from("pitches").select("id", { count: "exact", head: true }).eq("status", "published").eq("category", "5v5"),
-      ]);
-      if (facilities.error || pitches.error) {
-        return err("UNKNOWN", facilities.error?.message ?? pitches.error?.message);
-      }
+      const { data, error } = await supabase.rpc("get_public_stats").single();
+      if (error) return err("UNKNOWN", error.message);
       return ok({
-        facilities: facilities.count ?? 0,
-        pitches: pitches.count ?? 0,
-        completedBookings: 0,
+        facilities: Number(data.facilities ?? 0),
+        pitches: Number(data.pitches ?? 0),
+        completedBookings: Number(data.completed_bookings ?? 0),
       } satisfies PublicStats);
     },
 

@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { requirePartner } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { getPartnerMemberships } from "@/modules/partner/data/context";
+import { checkInPartnerBooking, decidePartnerBooking } from "@/modules/partner/actions/bookings";
 
 const sections: Record<string,{title:string;description:string;table:string;columns:string[];order:string;permission?:string}> = {
   bookings:{title:"Bookings",description:"Manage incoming requests and follow the status of reservations for your pitches.",table:"bookings",columns:["booking_code","pitch_id","starts_at","ends_at","status","payment_method","payment_status","total_customer_mad"],order:"created_at"},
@@ -40,8 +41,8 @@ export default async function PartnerSectionPage({params}:{params:Promise<{secti
   return <div>
     <div className="cp-heading"><div><p className="cp-eyebrow">PARTNER OPERATIONS</p><h1>{config.title}</h1><p className="cp-subtitle">{config.description}</p></div><Link href="/partner" className="cp-muted">← Overview</Link></div>
     <section className="cp-card"><div className="cp-section-head"><h2 className="cp-section-title">Latest records</h2><span className="cp-muted">{error?"Unavailable":`${data?.length??0} records shown`}</span></div>
-      {error?<div className="cp-error">This data could not be loaded with your current partner permissions.</div>:!data?.length?<div className="cp-empty">No records to display yet.</div>:<div className="cp-table-wrap"><table className="cp-table"><thead><tr>{config.columns.map(c=><th key={c}>{c.replaceAll("_"," ")}</th>)}</tr></thead><tbody>{data.map((row:Record<string,unknown>,i:number)=><tr key={String(row.id??row.key??i)}>{config.columns.map(c=><td key={c}>{c==="status"?<span className={`cp-status ${String(row[c]??"").toLowerCase()}`}>{display(row[c],c)}</span>:display(row[c],c)}</td>)}</tr>)}</tbody></table></div>}
+      {error?<div className="cp-error">This data could not be loaded with your current partner permissions.</div>:!data?.length?<div className="cp-empty">No records to display yet.</div>:<div className="cp-table-wrap"><table className="cp-table"><thead><tr>{config.columns.map(c=><th key={c}>{c.replaceAll("_"," ")}</th>)}{(section==="bookings"||section==="check-in")&&<th>Action</th>}</tr></thead><tbody>{data.map((row:Record<string,unknown>,i:number)=><tr key={String(row.id??row.key??i)}>{config.columns.map(c=><td key={c}>{c==="status"?<span className={`cp-status ${String(row[c]??"").toLowerCase()}`}>{display(row[c],c)}</span>:display(row[c],c)}</td>)}{(section==="bookings"||section==="check-in")&&<td>{section==="bookings"&&row.status==="pending_confirmation"?<div className="cp-actions"><form action={decidePartnerBooking.bind(null,String(row.id),true)}><button className="cp-action cp-action-primary" type="submit">Confirm</button></form><form action={decidePartnerBooking.bind(null,String(row.id),false)}><button className="cp-action" type="submit">Decline</button></form></div>:section==="check-in"&&row.status==="confirmed"?<form action={checkInPartnerBooking.bind(null,String(row.id))}><button className="cp-action cp-action-primary" type="submit">Check in</button></form>:<span className="cp-muted">—</span>}</td>}</tr>)}</tbody></table></div>}
     </section>
-    <p className="cp-note">Actions that change bookings, staff access, pricing or financial records will be connected only to the corresponding permission-checked database operations.</p>
+    <p className="cp-note">Booking confirmations, declines and check-ins call permission-checked Supabase RPCs. Other management actions will be enabled only when their matching secure operations are available.</p>
   </div>;
 }

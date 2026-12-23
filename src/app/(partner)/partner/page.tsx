@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import Link from "next/link";
 import { Banknote, Building2, CalendarCheck, ClipboardCheck, Users } from "lucide-react";
 import { requirePartner } from "@/lib/auth/session";
@@ -24,11 +25,10 @@ export default async function PartnerOverviewPage() {
     ? await (supabase as any).from("pitches").select("id,name,facility_id,status,base_price_mad").in("facility_id", facilityIds)
     : { data: [], error: null };
   const pitchIds = (pitches ?? []).map((p: any) => p.id);
-  const [bookingCount, activePitchCount, pendingBookings, ledgerRows] = await Promise.all([
+  const [bookingCount, activePitchCount, pendingBookings] = await Promise.all([
     countBy("bookings", "pitch_id", pitchIds),
     Promise.resolve((pitches ?? []).filter((p: any) => p.status === "published").length),
     (async()=>{if(!pitchIds.length)return 0;const {count,error}=await (supabase as any).from("bookings").select("*",{count:"exact",head:true}).in("pitch_id",pitchIds).eq("status","pending_confirmation");return error?null:count??0;})(),
-    memberships.some(m=>m.member_role==="manager") ? (async()=>{const {data,error}=await (supabase as any).from("financial_ledger").select("amount_mad,entry_type").in("partner_account_id",accountIds).limit(200);return error?null:data??[];})() : Promise.resolve(null),
   ]);
   const cards = [
     {label:"Facilities",value:facilities?.length ?? 0,foot:"Facilities in your account",icon:Building2},

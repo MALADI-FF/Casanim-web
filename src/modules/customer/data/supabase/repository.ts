@@ -25,6 +25,14 @@ const localeText = (value: unknown) => {
   return { en: text, fr: text, ar: text };
 };
 
+const localDate = (value: string) =>
+  new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Casablanca",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(value));
+
 const numberOrNull = (value: unknown): number | null => {
   if (value === null || value === undefined || value === "") return null;
   const parsed = Number(value);
@@ -407,7 +415,7 @@ export function createSupabaseRepository(): CasanimRepository {
     },
 
     async getFeaturedPitches(limit, date) {
-      const result = await this.searchPitches({
+      const result = await implemented.searchPitches!({
         cityId: "casablanca",
         date,
         sort: "rating",

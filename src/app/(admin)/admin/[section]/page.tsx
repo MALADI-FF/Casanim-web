@@ -6,7 +6,7 @@ import { moderateReview, resolveDispute, reviewPartnerApplication, setFacilitySt
 
 const sections: Record<string, { title: string; description: string; table: string; columns: string[]; order: string }> = {
   bookings: { title: "Bookings", description: "Monitor reservations and their lifecycle across all facilities.", table: "bookings", columns: ["booking_code","status","payment_method","payment_status","starts_at","total_customer_mad"], order: "created_at" },
-  partners: { title: "Partner applications", description: "Review incoming partner applications and manage approved partner accounts.", table: "partner_applications", columns: ["business_name","applicant_name","city","email","phone","status","created_at"], order: "created_at" },
+  partners: { title: "Partner applications", description: "Review applications and record vetting decisions. Partner account provisioning follows the approval workflow.", table: "partner_applications", columns: ["business_name","applicant_name","city","email","phone","status","created_at"], order: "created_at" },
   facilities: { title: "Facilities", description: "Review facility status, listing quality and verification.", table: "facilities", columns: ["name","neighborhood","city","status","verification_method","created_at"], order: "created_at" },
   pitches: { title: "Pitches", description: "Review pitch formats, prices, listing status and facility assignments.", table: "pitches", columns: ["name","category","status","base_price_mad","currency","available_durations_minutes","facility_id"], order: "created_at" },
   customers: { title: "Customers", description: "Customer profiles and account status.", table: "profiles", columns: ["full_name","email","phone_e164","role","status","created_at"], order: "created_at" },

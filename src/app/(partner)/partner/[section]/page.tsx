@@ -7,7 +7,8 @@ import { checkInPartnerBooking, decidePartnerBooking } from "@/modules/partner/a
 
 const sections: Record<string,{title:string;description:string;table:string;columns:string[];order:string;permission?:string}> = {
   bookings:{title:"Bookings",description:"Manage incoming requests and follow the status of reservations for your pitches.",table:"bookings",columns:["booking_code","pitch_id","starts_at","ends_at","status","payment_method","payment_status","total_customer_mad"],order:"created_at"},
-  facilities:{title:"Facilities & pitches",description:"Review your assigned facilities and their pitches. Changes remain subject to CASANIM approval where required.",table:"facilities",columns:["name","neighborhood","city","status","verification_method","created_at"],order:"created_at"},
+  facilities:{title:"Facilities",description:"Review your assigned facilities. Changes to listing-critical information may require CASANIM approval.",table:"facilities",columns:["name","neighborhood","city","status","verification_method","created_at"],order:"created_at"},
+  pitches:{title:"Pitches",description:"Review pitch formats, pricing and publication status for your assigned facilities.",table:"pitches",columns:["name","category","status","base_price_mad","currency","available_durations_minutes","facility_id"],order:"created_at"},
   finance:{title:"Finance",description:"Your partner ledger and settlement history. Read-only financial records are protected by partner-manager permissions.",table:"financial_ledger",columns:["booking_id","entry_type","amount_mad","currency","description","external_reference","created_at"],order:"created_at",permission:"finance"},
   reviews:{title:"Customer reviews",description:"Read customer feedback and follow up through the permitted partner response workflow.",table:"reviews",columns:["pitch_id","pitch_rating","facility_rating","comment","status","created_at"],order:"created_at"},
   maintenance:{title:"Maintenance reports",description:"Track facility and pitch maintenance reports and expected reopening.",table:"maintenance_reports",columns:["facility_id","pitch_id","reason","expected_reopen_at","status","created_at"],order:"created_at"},
@@ -27,8 +28,9 @@ export default async function PartnerSectionPage({params}:{params:Promise<{secti
   const accountIds=memberships.map(m=>m.partner_account_id);
   const supabase=await createClient();
   let query=(supabase as any).from(config.table).select("*").order(config.order,{ascending:false}).limit(100);
-  if(["facilities","partner_memberships","financial_ledger","support_tickets"].includes(config.table)) {
-    if(config.table==="facilities"||config.table==="support_tickets") query=query.in(config.table==="facilities"?"partner_account_id":"partner_account_id",accountIds);
+  if(["facilities","pitches","partner_memberships","financial_ledger","support_tickets"].includes(config.table)) {
+    if(config.table==="facilities"||config.table==="support_tickets") query=query.in("partner_account_id",accountIds);
+    if(config.table==="pitches") { const {data:facilityRows}=await (supabase as any).from("facilities").select("id").in("partner_account_id",accountIds); const ids=(facilityRows??[]).map((f:any)=>f.id); query=ids.length?query.in("facility_id",ids):query.eq("facility_id","00000000-0000-0000-0000-000000000000"); }
     if(config.table==="partner_memberships"||config.table==="financial_ledger") query=query.in("partner_account_id",accountIds);
   } else if(["bookings","reviews","maintenance_reports"].includes(config.table)) {
     const {data:facilityRows}=await (supabase as any).from("facilities").select("id").in("partner_account_id",accountIds);

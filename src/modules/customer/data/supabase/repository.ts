@@ -28,7 +28,7 @@ const localeText = (value: unknown) => {
 function normalizeNeighbourhoodId(value: unknown): string {
   return String(value ?? "")
     .normalize("NFD")
-    .replace(/\\p{M}/gu, "")
+    .replace(/\p{M}/gu, "")
     .toLocaleLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");

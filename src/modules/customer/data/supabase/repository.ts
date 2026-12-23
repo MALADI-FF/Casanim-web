@@ -9,7 +9,7 @@ import type {
   PitchSummary,
   PublicStats,
   Review,
-} from "../domain/types";
+} from "../../domain/types";
 import type { CasanimRepository, PitchSearchParams } from "../repository";
 import { err, ok } from "../result";
 

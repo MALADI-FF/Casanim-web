@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { roleFromAppMetadata } from "@/lib/auth/roles";
+import { roleFromProfileRole } from "@/lib/auth/roles";
 import { homeForRole, safeNext } from "@/lib/auth/types";
 import { hasSupabaseEnv } from "@/lib/config/data-mode";
 import { createClient } from "@/lib/supabase/server";
@@ -18,7 +18,10 @@ export async function GET(request: NextRequest) {
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) {
       const { data } = await supabase.auth.getUser();
-      const role = roleFromAppMetadata(data.user?.app_metadata);
+      const { data: profile } = data.user
+        ? await supabase.from("profiles").select("role").eq("id", data.user.id).maybeSingle()
+        : { data: null };
+      const role = roleFromProfileRole(profile?.role);
       const target = role === "customer" ? safeNext(requestedNext, "/account") : homeForRole(role);
       return NextResponse.redirect(`${origin}${target}`);
     }

@@ -3,7 +3,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { DEMO_COOKIE, DEMO_OTP, DEMO_USERS, demoOverrides } from "@/lib/auth/demo-users";
-import { roleFromAppMetadata } from "@/lib/auth/roles";
+import { roleFromProfileRole } from "@/lib/auth/roles";
 import { getSessionUser } from "@/lib/auth/session";
 import { homeForRole, safeNext } from "@/lib/auth/types";
 import { hasSupabaseEnv, isDemoMode } from "@/lib/config/data-mode";
@@ -29,7 +29,12 @@ export async function loginAction(_prev: ActionState, fd: FormData): Promise<Act
   if (error || !data.user) return fail(error?.status === 429 ? "RATE_LIMITED" : "INVALID_CREDENTIALS");
 
   // Partners and super admins go to their own dashboard; they are never treated as customers.
-  const role = roleFromAppMetadata(data.user.app_metadata);
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("role")
+    .eq("id", data.user.id)
+    .maybeSingle();
+  const role = roleFromProfileRole(profile?.role);
   redirect(role === "customer" ? safeNext(str(fd, "next")) : homeForRole(role));
 }
 

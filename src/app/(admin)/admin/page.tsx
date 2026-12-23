@@ -16,7 +16,7 @@ export default async function AdminOverviewPage() {
     countRows("profiles", "role", "customer"),
     countRows("facilities", "status", "approved"),
     countRows("bookings"),
-    countRows("partner_applications", "status", "pending"),
+    countRows("partner_applications", "status", "submitted"),
     countRows("disputes", "status", "open"),
     countRows("payments", "status", "paid"),
   ]);

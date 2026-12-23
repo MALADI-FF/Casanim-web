@@ -31,9 +31,9 @@ describe("auth helpers", () => {
     expect(safeNext("/\\evil.com")).toBe("/account");
     expect(safeNext(null)).toBe("/account");
   });
-  it("defaults unknown roles to customer", () => {
-    expect(roleFromAppMetadata({ role: "admin" })).toBe("admin");
-    expect(roleFromAppMetadata({ role: "partner" })).toBe("partner");
+  it("maps trusted legacy roles into the database role enum", () => {
+    expect(roleFromAppMetadata({ role: "admin" })).toBe("super_admin");
+    expect(roleFromAppMetadata({ role: "partner" })).toBe("partner_manager");
     expect(roleFromAppMetadata({ role: "root" })).toBe("customer");
     expect(roleFromAppMetadata(undefined)).toBe("customer");
   });

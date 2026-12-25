@@ -57,3 +57,7 @@ The first admin/partner dashboard pass is in place, but the following are not ye
 - Partner application approval still needs a complete account-provisioning and invitation flow.
 - Payment provider/webhook, refund/payout automation, scheduled booking lifecycle, notification jobs, SMS OTP and AI support are not connected.
 - The live Supabase schema has no tracked migrations yet; create a reproducible migration baseline before production.
+
+## Super Admin dashboard
+
+`src/app/(admin)/admin/**` and `src/modules/admin/**` implement the full dashboard. Authorisation, the admin migration and the section list are described in [ADMIN_DASHBOARD.md](ADMIN_DASHBOARD.md). The migration `supabase/migrations/20261224090000_admin_dashboard_rpcs.sql` must be applied (via your normal Supabase migration process) before administrative actions work.

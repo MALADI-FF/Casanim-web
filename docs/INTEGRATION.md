@@ -31,3 +31,10 @@ It does not touch `/admin` or `/partner`. Admin and partner code should live und
 ## Verification performed
 
 `npm run lint` (0 warnings), `npm run typecheck`, `npm test` (21 tests), `npm run build`. Route, role-guard, RTL, responsive (390 / 820 / 1280 / 1440 px) and booking-flow checks were run against a demo-mode dev server and a production start. In production mode with no schema the data screens show the "not connected" state, and demo mode is refused.
+
+## Super Admin dashboard
+
+`src/app/(admin)/**` and `src/modules/admin/**` implement `/admin`. It has its own root layout (route group), like `(customer)`, so there is still no top-level `app/layout.tsx`. It reuses the shared Supabase clients, `getSessionUser()`, `requireSuperAdmin()` (`src/lib/auth/session.ts`) and `logoutAction`. Authorisation, the section list and limitations are in [ADMIN_DASHBOARD.md](ADMIN_DASHBOARD.md).
+
+`supabase/migrations/20261224090000_admin_dashboard_rpcs.sql` must be applied (through your normal Supabase migration process) before administrative actions work. It only adds functions; it changes no tables, grants, policies or data.
+

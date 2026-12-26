@@ -1,6 +1,6 @@
 # CASANIM — customer website and booking experience
 
-The customer-facing module of the shared CASANIM Next.js application: discovery, pitch details, booking, and the customer account. The admin (`/admin`) and partner (`/partner`) modules are built separately and are **not** part of this code. See [`docs/INTEGRATION.md`](docs/INTEGRATION.md) for merge instructions and [`docs/BACKEND_INTERFACES.md`](docs/BACKEND_INTERFACES.md) for what the database layer must provide.
+The customer-facing module of the shared CASANIM Next.js application: discovery, pitch details, booking, and the customer account. The Super Admin dashboard (`/admin`) lives in the same app (see [`docs/ADMIN_DASHBOARD.md`](docs/ADMIN_DASHBOARD.md)); the partner module (`/partner`) is built separately and is not part of this code. See [`docs/INTEGRATION.md`](docs/INTEGRATION.md) for merge instructions and [`docs/BACKEND_INTERFACES.md`](docs/BACKEND_INTERFACES.md) for what the database layer must provide.
 
 ## Stack
 
@@ -47,7 +47,7 @@ Needs a signed-in customer: `/pitches/[slug]/book`, `/account`, `/account/{booki
 
 - `src/middleware.ts` refreshes the session and guards routes. `/admin` is admin-only, `/partner` is partner or admin, `/account` is customer-only. Anonymous visitors are sent to `/login?next=…`. A signed-in customer requesting `/admin` or `/partner` gets an HTTP **403**. Partners and admins who open `/account` or sign in are sent to their own dashboard.
 - Pages under `/account` and the booking page call `requireCustomer()` again on the server. Every server action goes through `withCustomer()`. No decision relies on client-side role checks.
-- Roles are read from `app_metadata.role` (`customer` | `partner` | `admin`; anything else is treated as `customer`). `app_metadata` can only be changed server-side. Data access is meant to be protected by Supabase RLS once the schema exists.
+- Roles come from the protected `profiles.role` column (`customer` | `partner_manager` | `partner_staff` | `super_admin`; anything else is treated as `customer`). `/admin` additionally re-checks `super_admin` on the server in the layout and in every server action, and all admin writes go through audited database functions (see `docs/ADMIN_DASHBOARD.md`; the migration must be applied first).
 - Only customer registration is public. There is no partner registration.
 - Redirect targets (`next`) are restricted to same-site relative paths.
 

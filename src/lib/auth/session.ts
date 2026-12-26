@@ -63,3 +63,11 @@ export async function requireCustomer(next: string): Promise<SessionUser> {
   if (user.role !== "customer") redirect(homeForRole(user.role));
   return user;
 }
+
+/** Requires a signed-in super administrator (profiles.role = 'super_admin'). Everyone else is denied. */
+export async function requireSuperAdmin(next = "/admin"): Promise<SessionUser> {
+  const user = await getSessionUser();
+  if (!user) redirect(`/login?next=${encodeURIComponent(next)}`);
+  if (user.role !== "super_admin") redirect("/forbidden");
+  return user;
+}
